@@ -3,243 +3,46 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#101612">
 <title>Assigned</title>
-<style>
-  :root { --bg:#101612; --card:#1a2420; --line:#2c3b34; --text:#e7f3ec; --muted:#93a79c; --green:#3ddc84; --amber:#f0b429; --red:#ff6b6b; --blue:#7eb6ff; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; padding:14px 14px 92px; }
-  h1 { font-size:22px; margin:0; }
-  .sub { color:var(--muted); font-size:13px; }
-  button, input, select, textarea { font:inherit; color:inherit; }
-  button { background:#24312b; border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
-  button.primary { background:var(--green); color:#072112; border:0; font-weight:700; }
-  header { display:flex; justify-content:space-between; align-items:flex-end; gap:8px; }
-  .hero { margin:12px 0; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; }
-  .nums { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
-  .stat { background:#121b17; border-radius:10px; padding:8px; }
-  .num { font-size:22px; font-weight:750; letter-spacing:-.03em; }
-  .neg { color:var(--red); } .pos { color:var(--green); } .zero { color:var(--amber); }
-  .group { margin:16px 0 6px; color:var(--muted); font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
-  .cat, .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin:6px 0; }
-  .cat { display:flex; justify-content:space-between; gap:8px; align-items:center; }
-  input[type="number"], input[type="text"], input[type="month"], input[type="date"], select { background:#0d1411; border:1px solid var(--line); border-radius:8px; padding:8px; width:100%; }
-  input[type="number"] { width:88px; text-align:right; }
-  .bar { height:6px; background:#0d1411; border-radius:99px; overflow:hidden; margin-top:6px; }
-  .bar > span { display:block; height:100%; background:var(--green); }
-  .bar.hot > span { background:var(--red); }
-  .tx { padding:10px 0; border-bottom:1px solid var(--line); }
-  .mini { color:var(--muted); font-size:12px; }
-  nav { position:fixed; left:0; right:0; bottom:0; display:flex; background:#0c120f; border-top:1px solid var(--line); padding:8px 4px calc(8px + env(safe-area-inset-bottom)); }
-  nav button { flex:1; background:transparent; border:0; color:var(--muted); font-size:13px; }
-  nav button.on { color:var(--green); }
-  .note { color:var(--muted); font-size:13px; }
-  .tag { font-size:11px; color:var(--blue); }
-  .insight b { color:var(--text); }
-</style>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header>
-  <div><h1>Assigned</h1><div class="sub" id="ver">v6 · every dollar planned</div></div>
-  <input id="month" type="month">
+  <div>
+    <h1>Assigned</h1>
+    <div class="sub">Every dollar gets a job. Phone and laptop.</div>
+  </div>
+  <input id="month" type="month" aria-label="Budget month">
 </header>
 <section class="hero">
-  <div class="nums">
-    <div class="stat"><div class="mini" id="assignLabel">Left to assign</div><div class="num" id="assignNum">$0</div></div>
-    <div class="stat"><div class="mini">Overspent</div><div class="num" id="overNum">$0</div></div>
-    <div class="stat"><div class="mini">Cash left</div><div class="num" id="cashNum">$0</div></div>
+  <div class="hero-main">
+    <div class="mini" id="assignLabel">Left to assign</div>
+    <div class="num" id="assignNum">$0.00</div>
   </div>
-  <div class="mini" id="heroMeta" style="margin-top:8px"></div>
+  <div class="nums">
+    <button type="button" class="stat" id="overStat">
+      <div class="mini">Overspent</div>
+      <div class="num-sm" id="overNum">$0.00</div>
+    </button>
+    <div class="stat">
+      <div class="mini">Cash left</div>
+      <div class="num-sm" id="cashNum">$0.00</div>
+    </div>
+  </div>
+  <div class="mini" id="heroMeta"></div>
 </section>
 <main id="view"></main>
 <nav>
-  <button data-tab="insights" class="on">Insights</button>
-  <button data-tab="budget">Plan</button>
+  <button data-tab="plan" class="on">Plan</button>
   <button data-tab="activity">Activity</button>
   <button data-tab="add">Add</button>
   <button data-tab="import">Import</button>
+  <button data-tab="insights">Insights</button>
+  <button data-tab="rules">Rules</button>
 </nav>
-<script>
-const KEY = "assigned-budget-v3";
-const money = n => (n<0?"-":"") + "$" + Math.abs(Number(n)||0).toLocaleString(undefined,{minimumFractionDigits:0,maximumFractionDigits:0});
-const money2 = n => (n<0?"-":"") + "$" + Math.abs(Number(n)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
-const uid = () => Math.random().toString(36).slice(2,10);
-const MONTHS = {jan:"01",feb:"02",mar:"03",apr:"04",may:"05",jun:"06",jul:"07",aug:"08",sep:"09",oct:"10",nov:"11",dec:"12"};
-const DEFAULT_CATS = [
-  ["inc-pay","Income","Paycheck"],["inc-other","Side business","Revenue"],
-  ["domanic","Side business","Restock, Domanic Hall"],
-  ["give","Giving","Giving"],["save-b","Saving","Buffer"],
-  ["house","Housing","Rent"],["util","Housing","Utilities"],["phone","Housing","Phone"],
-  ["gas","Transport","Gas"],["groc","Food","Groceries"],["out","Food","Eating out"],
-  ["home","Personal","Household and cash"],["subs","Personal","Subscriptions"],
-  ["debt","Debt","Cash App loans and overdraft"],
-  ["xfer","Internal","Moved inside Cash App"]
-];
-const INCOME = new Set(["inc-pay","inc-other"]);
-const INTERNAL = new Set(["xfer"]);
-function blank() {
-  const now = new Date();
-  return { month: now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0"), cats: DEFAULT_CATS.map(([id,group,name])=>({id,group,name,plan:{}})), tx: [], rules: [] };
-}
-let state = load();
-function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.tx) return s; } catch(e) {} return blank(); }
-function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
-function migrate() {
-  const names = { "inc-other":["Side business","Revenue"], "domanic":["Side business","Restock, Domanic Hall"], "home":["Personal","Household and cash"], "debt":["Debt","Cash App loans and overdraft"] };
-  for (const c of state.cats) if (names[c.id]) { c.group = names[c.id][0]; c.name = names[c.id][1]; }
-}
-function monthOf(d){ return (d||"").slice(0,7); }
-function active(m){ return state.tx.filter(t => monthOf(t.date)===m && !t.excluded); }
-function cashIn(m){ return active(m).filter(t => t.amount>0).reduce((s,t)=>s+t.amount,0); }
-function cashOut(m){ return active(m).filter(t => t.amount<0).reduce((s,t)=>s+Math.abs(t.amount),0); }
-function spent(id,m){ return active(m).filter(t => t.categoryId===id && t.amount<0).reduce((s,t)=>s+Math.abs(t.amount),0); }
-function received(id,m){ return active(m).filter(t => t.categoryId===id && t.amount>0).reduce((s,t)=>s+t.amount,0); }
-function catName(id){ const c = state.cats.find(x=>x.id===id); return c?c.name:id; }
-function esc(s){ return String(s||"").replace(/[&<>]/g, c => ({'&':'&','<':'<','>':'>'}[c])); }
-function isInternal(t) {
-  const p = ((t.payee||"")+" "+(t.memo||"")+" "+(t.type||"")).toLowerCase();
-  if (/canceled|voided/.test(p)) return true;
-  if (/instant transfer|atm|visa debit|mastercard debit/.test(p)) return false;
-  return /to savings|from savings|paycheck: transfer to savings|from spending|to spending/.test(p);
-}
-function decorate(t) {
-  const categoryId = t.categoryId || (t.amount>0 ? "inc-other" : "home");
-  const excluded = t.excluded != null ? t.excluded : isInternal(t);
-  return { id:t.id||uid(), date:t.date, payee:t.payee||"Unknown", memo:t.memo||"", amount:Number(t.amount)||0, source:t.source||"Manual", account:t.account||"", type:t.type||"", categoryId, excluded };
-}
-
-function render() {
-  migrate();
-  const m = state.month;
-  document.getElementById("month").value = m;
-  const plannedIn = state.cats.filter(c => INCOME.has(c.id)).reduce((s,c)=>s+Number(c.plan[m]||0),0);
-  const plannedOut = state.cats.filter(c => !INCOME.has(c.id) && !INTERNAL.has(c.id)).reduce((s,c)=>s+Number(c.plan[m]||0),0);
-  const toAssign = plannedIn - plannedOut;
-  const over = state.cats.filter(c => !INCOME.has(c.id) && !INTERNAL.has(c.id)).reduce((s,c)=>s+Math.max(0, spent(c.id,m)-Number(c.plan[m]||0)),0);
-  const inn = cashIn(m), out = cashOut(m), left = inn-out;
-  const a = document.getElementById("assignNum");
-  a.textContent = money(toAssign);
-  a.className = "num " + (Math.abs(toAssign)<1?"pos":toAssign>0?"zero":"neg");
-  document.getElementById("assignLabel").textContent = Math.abs(toAssign)<1 ? "Assigned" : toAssign>0 ? "Left to assign" : "Over-assigned";
-  const o = document.getElementById("overNum");
-  o.textContent = money(-over); o.className = "num " + (over>1?"neg":"pos");
-  const csh = document.getElementById("cashNum");
-  csh.textContent = money(left); csh.className = "num " + (left< -1?"neg":"pos");
-  document.getElementById("heroMeta").textContent = "Left to assign = expected income minus planned jobs. Overspent = real spend above the plan. Cash left = money in minus money out.";
-  const tab = document.querySelector("nav button.on").dataset.tab;
-  const view = document.getElementById("view");
-  if (tab==="insights") view.innerHTML = insightsView(m);
-  if (tab==="budget") view.innerHTML = budgetView(m);
-  if (tab==="activity") view.innerHTML = activityView(m);
-  if (tab==="add") view.innerHTML = addView();
-  if (tab==="import") view.innerHTML = importView();
-  bind();
-}
-function insightsView(m) {
-  const inn = cashIn(m), out = cashOut(m);
-  const rows = state.cats.filter(c => !INCOME.has(c.id) && !INTERNAL.has(c.id)).map(c => ({c, used:spent(c.id,m), plan:Number(c.plan[m]||0)})).filter(r => r.used>0).sort((a,b)=>b.used-a.used);
-  const top = rows.slice(0,4).map(r => `<div class="card"><b>${r.c.name}</b><div class="mini">Spent ${money2(r.used)}${r.plan?` · plan ${money(r.plan)} · ${r.used>r.plan?"over "+money(r.used-r.plan):"inside plan"}`:""}</div></div>`).join("");
-  const rev = received("inc-other", m), restock = spent("domanic", m), profit = rev-restock;
-  const debt = spent("debt", m), home = spent("home", m), eat = spent("out", m);
-  const cuts = [];
-  if (debt > 200) cuts.push("Cash App loans and overdraft took "+money(debt)+". Stop new draws. That loop is not spending, it is borrowing to spend.");
-  if (home > 800) cuts.push("Household and cash is "+money(home)+". A lot of that is ATM pulls. Cap cash at a weekly number and the rest has to stay on the card so you can see it.");
-  if (eat > 150) cuts.push("Eating out is "+money(eat)+". Cut it in half and the difference goes to the smallest debt.");
-  if (restock > rev && rev>0) cuts.push("Restock is bigger than revenue this month. Do not buy more product until sales catch up.");
-  if (!cuts.length) cuts.push("No obvious leak this month. Keep assigning every dollar and do not open a new Cash App loan.");
-  return `<div class="group">This month</div>
-    <div class="card insight">Money in <b>${money2(inn)}</b> · money out <b>${money2(out)}</b> · cash left <b class="${inn-out<0?"neg":"pos"}">${money2(inn-out)}</b></div>
-    <div class="group">Where it went</div>${top || "<p class=note>No spending yet this month.</p>"}
-    <div class="group">Side business</div>
-    <div class="card">Revenue ${money2(rev)} − restock ${money2(restock)} = <b class="${profit<0?"neg":"pos"}">${money2(profit)}</b><div class="mini">Only the profit is household money. Restock is inventory.</div></div>
-    <div class="group">Cut back</div>
-    ${cuts.map(x=>`<div class="card">${x}</div>`).join("")}
-    <div class="card"><button class="primary" id="copyAsk">Copy a summary for Grok</button><p class="note">There is no live chatbot in this page. The copy button builds a clean summary you can paste into this chat and I will answer against your real numbers.</p></div>`;
-}
-function budgetView(m) {
-  const groups = [];
-  for (const c of state.cats) if (!groups.includes(c.group)) groups.push(c.group);
-  return `<p class="note">Type an expected amount on income. Type a job on every other row. Left to assign hits $0 when every dollar has a job. That is the EveryDollar step.</p>` + groups.map(g => `<div class="group">${g}</div>` + state.cats.filter(c=>c.group===g).map(c => {
-    const plan = Number(c.plan[m]||0);
-    const used = INCOME.has(c.id) ? received(c.id,m) : spent(c.id,m);
-    const remain = plan - used;
-    const pct = plan>0 ? Math.min(100, Math.round(used/plan*100)) : 0;
-    const fact = INCOME.has(c.id) ? "Received "+money2(used) : "Spent "+money2(used)+" · "+(remain<0?"over "+money(-remain):"left "+money(remain));
-    return `<div class="cat"><div style="flex:1"><b>${c.name}</b><div class="mini">${fact}</div><div class="bar ${!INCOME.has(c.id)&&used>plan&&plan>0?"hot":""}"><span style="width:${pct}%"></span></div></div><input type="number" step="1" data-plan="${c.id}" value="${plan||""}" placeholder="${INCOME.has(c.id)?"expected":"plan"}"></div>`;
-  }).join("")).join("") + `<div class="card"><button class="primary" id="suggest">Fill plan from last 3 months</button></div>`;
-}
-function activityView(m) {
-  const q = (state.filter||"").toLowerCase();
-  const rows = state.tx.filter(t => monthOf(t.date)===m && (!q || (t.payee+" "+(t.memo||"")).toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date));
-  return `<input id="filter" type="text" placeholder="Search payee" value="${esc(state.filter||"")}"><p class="note">${rows.length} lines this month.</p>` + rows.map(t => `<div class="tx"><div><b>${esc(t.payee)}</b> <span class="tag">${t.excluded?"internal":catName(t.categoryId)}</span><div class="mini">${t.date} · ${esc(t.memo||"")}</div></div><div style="display:flex; justify-content:space-between; gap:8px; margin-top:6px"><b>${money2(t.amount)}</b><button data-ex="${t.id}">${t.excluded?"Include":"Exclude"}</button></div><select data-cat="${t.id}">${state.cats.map(c=>`<option value="${c.id}" ${c.id===t.categoryId?"selected":""}>${c.name}</option>`).join("")}</select></div>`).join("");
-}
-function addView() {
-  return `<div class="card"><b>Add a line the statements do not have</b><p class="note">Rent, a cash purchase, expected paycheck, anything missing.</p>
-    <input id="addDate" type="date" style="margin:6px 0">
-    <input id="addPayee" type="text" placeholder="Who or what">
-    <input id="addAmt" type="number" step="0.01" placeholder="Amount, negative if you spent it" style="width:100%; margin:6px 0">
-    <select id="addCat">${state.cats.map(c=>`<option value="${c.id}">${c.name}</option>`).join("")}</select>
-    <button class="primary" id="addBtn" style="margin-top:8px">Add line</button>
-  </div>`;
-}
-function importView() {
-  return `<div class="card"><b>Upload a Cash App PDF or a backup</b><input id="file" type="file" accept=".pdf,.csv,.json" multiple style="margin-top:8px"><p class="note">PDFs are read in the page. A backup replaces this phone's copy.</p><button id="exportBtn2">Export backup</button></div>`;
-}
-function bind() {
-  document.querySelectorAll("[data-plan]").forEach(el => el.onchange = () => { state.cats.find(c=>c.id===el.dataset.plan).plan[state.month] = Number(el.value||0); save(); render(); });
-  document.querySelectorAll("[data-cat]").forEach(el => el.onchange = () => { const t = state.tx.find(x=>x.id===el.dataset.cat); t.categoryId = el.value; t.excluded = INTERNAL.has(el.value) || isInternal(t); save(); render(); });
-  document.querySelectorAll("[data-ex]").forEach(el => el.onclick = () => { const t = state.tx.find(x=>x.id===el.dataset.ex); t.excluded = !t.excluded; save(); render(); });
-  const f = document.getElementById("filter"); if (f) f.onchange = () => { state.filter = f.value; save(); render(); };
-  const add = document.getElementById("addBtn");
-  if (add) add.onclick = () => {
-    const date = document.getElementById("addDate").value || state.month+"-01";
-    const payee = document.getElementById("addPayee").value || "Manual";
-    const amount = Number(document.getElementById("addAmt").value||0);
-    const categoryId = document.getElementById("addCat").value;
-    state.tx.push(decorate({date, payee, amount, categoryId, source:"Manual", excluded: INTERNAL.has(categoryId)}));
-    save(); alert("Added."); render();
-  };
-  const sug = document.getElementById("suggest"); if (sug) sug.onclick = suggest;
-  const file = document.getElementById("file"); if (file) file.onchange = () => handleFiles(file.files);
-  const ex2 = document.getElementById("exportBtn2"); if (ex2) ex2.onclick = exportBackup;
-  const copy = document.getElementById("copyAsk"); if (copy) copy.onclick = copySummary;
-}
-function suggest() {
-  const m = state.month; const [y,mo]=m.split("-").map(Number); const prev=[];
-  for (let i=1;i<=3;i++){ const d=new Date(y,mo-1-i,1); prev.push(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")); }
-  for (const c of state.cats) {
-    if (INTERNAL.has(c.id)) continue;
-    const vals = prev.map(pm => INCOME.has(c.id)?received(c.id,pm):spent(c.id,pm)).filter(v=>v>0);
-    if (vals.length) c.plan[m] = Math.round(vals.reduce((s,v)=>s+v,0)/vals.length);
-  }
-  save(); render();
-}
-function summaryText() {
-  const m = state.month;
-  const lines = ["Assigned summary "+m, "Money in "+money2(cashIn(m)), "Money out "+money2(cashOut(m)), "Cash left "+money2(cashIn(m)-cashOut(m))];
-  for (const c of state.cats) {
-    const used = INCOME.has(c.id)?received(c.id,m):spent(c.id,m);
-    if (used>0) lines.push(c.name+": "+money2(used)+" spent/received, plan "+money(Number(c.plan[m]||0)));
-  }
-  return lines.join("\n");
-}
-async function copySummary() {
-  const text = summaryText();
-  try { await navigator.clipboard.writeText(text); alert("Summary copied. Paste it in the Grok chat."); }
-  catch(e) { alert(text); }
-}
-function parseCsv(text){ const rows=[]; let row=[],cur="",q=false; for(let i=0;i<text.length;i++){const c=text[i]; if(q){if(c=='"'){if(text[i+1]=='"'){cur+='"';i++;}else q=false;}else cur+=c;} else if(c=='"')q=true; else if(c==','){row.push(cur);cur="";} else if(c=='\n'){row.push(cur);rows.push(row);row=[];cur="";} else if(c!='\r') cur+=c;} if(cur||row.length){row.push(cur);rows.push(row);} return rows.filter(r=>r.some(x=>String(x).trim())); }
-function normDate(s){ s=String(s||"").trim(); let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return m[1]+"-"+m[2]+"-"+m[3]; m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if(m){const y=m[3].length===2?"20"+m[3]:m[3]; return y+"-"+m[1].padStart(2,"0")+"-"+m[2].padStart(2,"0");} m=s.match(/^([A-Za-z]{3})\s+(\d{1,2})(?:\s+(\d{4}))?/); if(m){const mm=MONTHS[m[1].toLowerCase()]; if(!mm) return ""; return (m[3]||"2026")+"-"+mm+"-"+m[2].padStart(2,"0");} return ""; }
-async function inflateZlib(bytes){ const ds=new DecompressionStream("deflate"); return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(ds)).arrayBuffer()); }
-function parseCmap(text){ const cmap={}; const block=(text.split("beginbfrange")[1]||"").split("endbfrange")[0]; for(const line of block.split("\n")){ const parts=[...line.matchAll(/<([0-9A-Fa-f]+)>/g)].map(x=>x[1]); if(parts.length===3){ const start=parseInt(parts[0],16), end=parseInt(parts[1],16), uni=parseInt(parts[2],16); for(let n=start;n<=end;n++) cmap[n]=String.fromCharCode(uni+(n-start)); } } return cmap; }
-function decodeLit(raw,cmap){ const bytes=[]; for(let i=0;i<raw.length;i++){ if(raw[i]==="\\"&&i+1<raw.length) bytes.push(raw.charCodeAt(++i)&255); else bytes.push(raw.charCodeAt(i)&255);} let s=""; for(let i=0;i+1<bytes.length;i+=2) s+=cmap[(bytes[i]<<8)|bytes[i+1]]||""; return s; }
-async function pdfLines(data){ const raw=new TextDecoder("latin1").decode(data); const streams=[]; const re=/stream\r?\n([\s\S]*?)endstream/g; let m; while((m=re.exec(raw))){ let chunk=m[1]; if(chunk.endsWith("\r\n")) chunk=chunk.slice(0,-2); else if(chunk.endsWith("\n")) chunk=chunk.slice(0,-1); const bytes=Uint8Array.from(chunk,ch=>ch.charCodeAt(0)&255); try{ streams.push(new TextDecoder("latin1").decode(await inflateZlib(bytes))); } catch(e){ streams.push(chunk);} } const cmaps=streams.filter(s=>s.includes("beginbfrange")).map(parseCmap).sort((a,b)=>Object.keys(b).length-Object.keys(a).length); const cmap=cmaps[0]||{}; const lines=[]; for(const s of streams){ const arr=/\[(.*?)\]\s*TJ/gs; let hit; while((hit=arr.exec(s))){ const bits=[...hit[1].matchAll(/\((?:\\.|[^\\)])*\)/g)]; const text=bits.map(b=>decodeLit(b[0].slice(1,-1),cmap)).join("").trim(); if(text) lines.push(text);} } return lines; }
-function rowsFromLines(lines, filename){ const out=[]; for(let i=0;i<lines.length;i++){ const date=normDate(lines[i]); if(!date||!/^[A-Za-z]{3}\s+\d/.test(lines[i])) continue; const chunk=[]; for(let j=i+1;j<lines.length&&j<i+6;j++){ if(/^[A-Za-z]{3}\s+\d{1,2}$/.test(lines[j])) break; chunk.push(lines[j]); } const nums=chunk.filter(x=>/^[+]?\s*[0-9,]+\.\d{2}$/.test(x.replace(/\$/g,"").trim())); if(!nums.length) continue; const amountRaw=nums[nums.length-1].replace(/[$,\s]/g,""); let amount=Number(amountRaw.replace("+","")); if(!amountRaw.includes("+")) amount=-Math.abs(amount); const words=chunk.filter(x=>!/^[+]?\s*[0-9,]+\.\d{2}$/.test(x.replace(/\$/g,"").trim())); out.push({date, payee:words[0]||"Cash App", memo:words[1]||"", amount, source:filename}); } return out; }
-async function handleFiles(files){ let added=0, skipped=0; for(const file of files){ if(/\.json$/i.test(file.name)){ const next=JSON.parse(await file.text()); if(!next.tx) return alert("Not a backup."); state=next; save(); render(); return; } let items=[]; if(/\.pdf$/i.test(file.name)) items=rowsFromLines(await pdfLines(new Uint8Array(await file.arrayBuffer())), file.name); else { const rows=parseCsv(await file.text()); if(rows.length<2) continue; const h=rows[0].map(x=>x.toLowerCase()); const idx=n=>h.findIndex(x=>n.some(k=>x.includes(k))); const iD=idx(["date"]), iA=idx(["amount"]), iN=idx(["name","payee","description"]); for(const r of rows.slice(1)){ const date=normDate(r[iD]); const amount=Number(String(r[iA]||"").replace(/[$,]/g,"")); if(date&&isFinite(amount)) items.push({date, payee:r[iN]||"Import", amount, source:file.name}); } } for(const item of items){ const key=item.date+"|"+Number(item.amount).toFixed(2)+"|"+(item.payee||"").toLowerCase(); if(state.tx.some(t=>(t.date+"|"+Number(t.amount).toFixed(2)+"|"+t.payee.toLowerCase())===key)){ skipped++; continue; } state.tx.push(decorate(item)); added++; } } save(); alert("Added "+added+". Skipped "+skipped+" duplicates."); render(); }
-function exportBackup(){ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:"application/json"})); a.download="assigned-backup-"+state.month+".json"; a.click(); }
-document.getElementById("month").onchange=e=>{ state.month=e.target.value; save(); render(); };
-document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{ document.querySelectorAll("nav button").forEach(x=>x.classList.remove("on")); b.classList.add("on"); render(); });
-render();
-</script>
+<script src="import.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
