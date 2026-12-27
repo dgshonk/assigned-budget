@@ -133,6 +133,16 @@ nav button.on { color: var(--green); }
 .note { color: var(--muted); font-size: 13px; }
 .tag { font-size: 11px; color: var(--blue); }
 .insight b { color: var(--text); }
+textarea {
+  background: #0d1411;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+}
+.answer { white-space: pre-wrap; }
 .drop {
   border: 1px dashed var(--line);
   border-radius: 14px;

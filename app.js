@@ -424,9 +424,18 @@ function insightsView(m) {
     </div>
     <div class="group">Cut back</div>
     ${cuts.map(x => `<div class="card">${x}</div>`).join("")}
-    <div class="card">
-      <button class="primary" id="copyAsk" type="button">Copy a summary</button>
-      <p class="note">Copies this month's numbers so you can paste them elsewhere. There is no chatbot in this page.</p>
+    <div class="group">Ask Assigned</div>
+    <div class="card stack">
+      <p class="note">Ask about this month. Assigned sends a short snapshot of these numbers to Grok when an API key is set. Otherwise it answers from the local rules on this device.</p>
+      <div class="chips">
+        <button type="button" data-ask="Where can I cut back this month?">Where can I cut?</button>
+        <button type="button" data-ask="Am I on track with this plan?">Am I on track?</button>
+        <button type="button" data-ask="What should I assign next?">What should I assign?</button>
+      </div>
+      <textarea id="askText" placeholder="Ask about this month's budget"></textarea>
+      <button class="primary" id="askBtn" type="button">Ask</button>
+      <div class="card answer" id="askAnswer" hidden></div>
+      <button id="copyAsk" type="button">Copy a summary</button>
     </div>`;
 }
 
@@ -518,6 +527,15 @@ function bind() {
   if (ex) ex.onclick = exportBackup;
   const copy = document.getElementById("copyAsk");
   if (copy) copy.onclick = copySummary;
+  const askBtn = document.getElementById("askBtn");
+  if (askBtn) askBtn.onclick = () => askCoach(document.getElementById("askText").value);
+  document.querySelectorAll("[data-ask]").forEach(el => {
+    el.onclick = () => {
+      const box = document.getElementById("askText");
+      if (box) box.value = el.dataset.ask;
+      askCoach(el.dataset.ask);
+    };
+  });
   const addRule = document.getElementById("addRule");
   if (addRule) addRule.onclick = addRuleFromForm;
   document.querySelectorAll("[data-delrule]").forEach(el => {
@@ -674,6 +692,91 @@ async function copySummary() {
     alert("Summary copied.");
   } catch (e) {
     alert(text);
+  }
+}
+
+function monthSnapshot(m) {
+  return {
+    month: m,
+    leftToAssign: leftToAssign(m),
+    overspent: overspentTotal(m),
+    cashIn: cashIn(m),
+    cashOut: cashOut(m),
+    cashLeft: cashIn(m) - cashOut(m),
+    sideBusiness: {
+      revenue: received("inc-other", m),
+      restock: spent("domanic", m)
+    },
+    categories: state.cats.map(c => ({
+      name: c.name,
+      kind: kindOf(c),
+      plan: Number(c.plan[m] || 0),
+      used: kindOf(c) === "income" ? received(c.id, m) : spent(c.id, m)
+    })),
+    lines: active(m).slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40).map(t => ({
+      date: t.date,
+      payee: t.payee,
+      category: catName(t.categoryId),
+      amount: t.amount
+    }))
+  };
+}
+
+function localCoach(question, snap) {
+  const q = String(question || "").toLowerCase();
+  const cuts = [];
+  const debt = spent("debt", snap.month);
+  const home = spent("home", snap.month);
+  const eat = spent("out", snap.month);
+  if (debt > 0) cuts.push("Cash App loans and overdraft took " + money(debt) + ".");
+  if (home > 0) cuts.push("Household and cash is " + money(home) + ".");
+  if (eat > 0) cuts.push("Eating out is " + money(eat) + ".");
+  if (/side business|revenue|restock|profit/.test(q)) {
+    const rev = snap.sideBusiness && snap.sideBusiness.revenue || 0;
+    const restock = snap.sideBusiness && snap.sideBusiness.restock || 0;
+    return "Side business revenue is " + money(rev) + " and restock is " + money(restock) + ". Profit is " + money(rev - restock) + ". Only the profit is household money.";
+  }
+  if (/cut|save|leak|spend/.test(q)) {
+    return (cuts.length ? cuts.join(" ") : "No large leak stands out yet.") + " Cash left is " + money(snap.cashLeft) + ".";
+  }
+  if (/track|over budget|\bok\b|fine/.test(q)) {
+    return "Cash left is " + money(snap.cashLeft) + ". Overspent on planned rows is " + money(snap.overspent) + ". Left to assign is " + money(snap.leftToAssign) + ".";
+  }
+  if (/assign|what should i plan|next/.test(q)) {
+    if (Math.abs(snap.leftToAssign) < 0.005) return "Left to assign is $0.00. Every planned dollar already has a job.";
+    if (snap.leftToAssign > 0) return money(snap.leftToAssign) + " is still left to assign. Put it on a bill, Buffer, or debt.";
+    return "The plan is over-assigned by " + money(-snap.leftToAssign) + ". Lower a spending row or raise expected income.";
+  }
+  return "This month: money in " + money(snap.cashIn) + ", money out " + money(snap.cashOut) + ", cash left " + money(snap.cashLeft) + ". " + (cuts[0] || "Import a statement or add a line if this month looks empty.");
+}
+
+async function askCoach(question) {
+  const text = String(question || "").trim();
+  const answerEl = document.getElementById("askAnswer");
+  if (!text) return;
+  if (answerEl) {
+    answerEl.hidden = false;
+    answerEl.textContent = "Checking this month...";
+  }
+  const snapshot = monthSnapshot(state.month);
+  let answer = "";
+  try {
+    const status = await fetch("/api/ask");
+    const ready = status.ok ? await status.json().catch(() => ({})) : {};
+    if (ready.ready) {
+      const res = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: text, snapshot })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.answer) answer = data.answer;
+    }
+  } catch (e) {}
+  if (!answer) answer = localCoach(text, snapshot);
+  if (answerEl) {
+    answerEl.textContent = answer;
+    answerEl.scrollIntoView({ block: "nearest" });
   }
 }
 
