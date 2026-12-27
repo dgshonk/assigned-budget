@@ -7,10 +7,10 @@ Zero-based budget for phone and laptop. Every dollar gets a job. Data stays on t
 Open `index.html` in a browser, or from this folder run:
 
 ```
-python -m http.server 8000
+npm start
 ```
 
-Then go to `http://localhost:8000`.
+Then go to `http://localhost:8000`. Insights can answer questions about the month. With `XAI_API_KEY` set, those questions go to Grok. Without a key, Assigned answers from the local numbers on this device.
 
 Plan is the starting screen. Enter expected income, give the rest a job, and get **Left to assign** to `$0.00`.
 

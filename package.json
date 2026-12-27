@@ -1,0 +1,8 @@
+{
+  "name": "assigned",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node test-import.mjs && node test-coach.mjs"
+  }
+}

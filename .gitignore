@@ -1,2 +1,4 @@
 fixtures/*.pdf
 *.pdf
+node_modules
+.env
