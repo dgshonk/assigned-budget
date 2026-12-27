@@ -1,0 +1,13 @@
+Transaction ID,Date,Transaction Type,Currency,Amount,Fee,Net Amount,Asset Type,Asset Price,Asset Amount,Status,Notes,Name of sender/receiver,Account
+ca-001,2026-03-20 16:51:24 PDT,P2P,USD,-$12.40,$0.00,-$12.40,,,,COMPLETE,Coffee,Jane Doe,Cash Balance
+ca-002,2026-03-21 09:02:11 PDT,CARD,USD,-$8.15,$0.00,-$8.15,,,,COMPLETE,Cafe purchase,Blue Bottle,Cash Balance
+ca-003,2026-03-21 11:44:00 PDT,ATM,USD,-$40.00,$2.50,-$42.50,,,,COMPLETE,ATM withdrawal,,Cash Balance
+ca-004,2026-03-22 08:00:00 PDT,P2P,USD,$250.00,$0.00,$250.00,,,,COMPLETE,Rent split,Alex Kim,Cash Balance
+ca-005,2026-03-22 08:05:00 PDT,P2P,USD,-$20.00,$0.00,-$20.00,,,,FAILED,Should skip,Skip Me,Cash Balance
+ca-006,2026-03-22 08:06:00 PDT,P2P,USD,-$9.00,$0.00,-$9.00,,,,CANCELED,Should skip too,Skip Me,Cash Balance
+ca-007,2026-03-22 08:07:00 PDT,CARD,USD,-$5.00,$0.00,-$5.00,,,,DECLINED,Declined card,Store,Cash Balance
+ca-008,2026-03-23 18:20:00 PDT,TRANSFER,USD,-$15.00,$0.00,-$15.00,,,,COMPLETE,To Savings,,Cash Balance
+ca-009,2026-03-24 12:00:00 PDT,TRANSFER,USD,$15.00,$0.00,$15.00,,,,COMPLETE,From Savings,,Cash Balance
+ca-010,2026-03-25 07:30:00 PDT,INSTANT,USD,-$20.00,$0.35,-$20.35,,,,COMPLETE,Instant transfer to debit,Visa Debit 0429,Cash Balance
+ca-011,2026-03-26 10:00:00 PDT,LOAN,USD,$100.00,$0.00,$100.00,,,,COMPLETE,Loan drawdown,,Cash Balance
+ca-012,2026-03-27 10:00:00 PDT,LOAN,USD,-$25.00,$0.00,-$25.00,,,,COMPLETE,Loan repayment,,Cash Balance

@@ -21,7 +21,13 @@ Plan is the starting screen. Enter expected income, give the rest a job, and get
 3. Choose the PDF or CSV. Lines stay on this phone or laptop.
 4. Internal Cash App savings moves stay excluded. Recategorize a line if the guess is wrong; Assigned learns that payee.
 
-If `import.js` is present, Assigned uses `parseCashAppPdf` and `parseCashAppCsv` from that module or from `window.AssignedImport`. Without it, CSV still imports with the built-in fallback.
+`import.js` reads Cash App monthly PDFs and CSV exports on the device. Savings moves such as To Savings stay excluded. ATM pulls, instant transfers, card purchases, and Cash App loans still count.
+
+To check the parser:
+
+```
+node test-import.mjs
+```
 
 ## Move a backup between phone and laptop
 

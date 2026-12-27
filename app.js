@@ -5,6 +5,8 @@ const MONTHS = { jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06
 
 const DEFAULT_CATS = [
   ["inc-pay", "Income", "Paycheck", "income"],
+  ["inc-bank", "Income", "Transfers in", "income"],
+  ["inc-misc", "Income", "Other income", "income"],
   ["inc-other", "Side business", "Revenue", "income"],
   ["domanic", "Side business", "Restock, Domanic Hall", "expense"],
   ["give", "Giving", "Giving", "expense"],
@@ -18,6 +20,7 @@ const DEFAULT_CATS = [
   ["home", "Personal", "Household and cash", "expense"],
   ["subs", "Personal", "Subscriptions", "expense"],
   ["debt", "Debt", "Cash App loans and overdraft", "expense"],
+  ["invest", "Saving", "Investments", "expense"],
   ["xfer", "Internal", "Moved inside Cash App", "internal"]
 ];
 
@@ -30,7 +33,9 @@ function defaultRules() {
     { id: "s", pattern: "xbox|patreon|netflix|spotify|hulu|disney|icloud|apple.com/bill", categoryId: "subs", exclude: false },
     { id: "p", pattern: "dailypay|osl retail|direct deposit|direct dep|payroll", categoryId: "inc-pay", exclude: false },
     { id: "debt", pattern: "loan repayment|loan drawdown|overdraft", categoryId: "debt", exclude: false },
-    { id: "save", pattern: "to savings|from savings|paycheck: transfer to savings|from spending|to spending", categoryId: "xfer", exclude: true }
+    { id: "save", pattern: "to savings|from savings|paycheck: transfer to savings|from spending|to spending", categoryId: "xfer", exclude: true },
+    { id: "inv", pattern: "cash invest|bitcoin|\\bbtc\\b|stock buy|stock sale", categoryId: "invest", exclude: false },
+    { id: "bank", pattern: "bancorp|standard transfer", categoryId: "inc-bank", exclude: false }
   ];
 }
 
@@ -66,7 +71,7 @@ function save() {
 function kindOf(c) {
   if (!c) return "expense";
   if (c.kind) return c.kind;
-  if (c.id === "inc-pay" || c.id === "inc-other") return "income";
+  if (c.id === "inc-pay" || c.id === "inc-other" || c.id === "inc-bank" || c.id === "inc-misc") return "income";
   if (c.id === "xfer") return "internal";
   return "expense";
 }
@@ -130,10 +135,11 @@ function migrate(raw) {
     memo: t.memo || "",
     amount: Number(t.amount) || 0,
     fee: Number(t.fee) || 0,
+    feeIncluded: !!t.feeIncluded,
     source: t.source || "Saved",
     account: t.account || "",
     type: t.type || "",
-    categoryId: t.categoryId || ((Number(t.amount) || 0) > 0 ? "inc-other" : "home"),
+    categoryId: t.categoryId || ((Number(t.amount) || 0) > 0 ? "inc-misc" : "home"),
     excluded: !!t.excluded,
     savings: !!t.savings,
     matched: !!t.matched
@@ -144,16 +150,24 @@ function migrate(raw) {
 
 function monthOf(d) { return (d || "").slice(0, 7); }
 function active(m) { return state.tx.filter(t => monthOf(t.date) === m && !t.excluded); }
+function extraFee(t) { return t.feeIncluded ? 0 : (Number(t.fee) || 0); }
 function cashIn(m) { return active(m).filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0); }
-function cashOut(m) { return active(m).filter(t => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount) + (t.fee || 0), 0); }
-function spent(id, m) { return active(m).filter(t => t.categoryId === id && t.amount < 0).reduce((s, t) => s + Math.abs(t.amount) + (t.fee || 0), 0); }
+function cashOut(m) { return active(m).filter(t => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount) + extraFee(t), 0); }
+function spent(id, m) { return active(m).filter(t => t.categoryId === id && t.amount < 0).reduce((s, t) => s + Math.abs(t.amount) + extraFee(t), 0); }
 function received(id, m) { return active(m).filter(t => t.categoryId === id && t.amount > 0).reduce((s, t) => s + t.amount, 0); }
 function catName(id) { const c = state.cats.find(x => x.id === id); return c ? c.name : id; }
 function plannedIncome(m) { return state.cats.filter(c => kindOf(c) === "income").reduce((s, c) => s + Number(c.plan[m] || 0), 0); }
 function plannedOut(m) { return state.cats.filter(c => kindOf(c) === "expense").reduce((s, c) => s + Number(c.plan[m] || 0), 0); }
 function leftToAssign(m) { return plannedIncome(m) - plannedOut(m); }
 function overspentTotal(m) {
-  return state.cats.filter(c => kindOf(c) === "expense").reduce((s, c) => s + Math.max(0, spent(c.id, m) - Number(c.plan[m] || 0)), 0);
+  return state.cats.filter(c => kindOf(c) === "expense").reduce((s, c) => {
+    const plan = Number(c.plan[m] || 0);
+    if (plan <= 0) return s;
+    return s + Math.max(0, spent(c.id, m) - plan);
+  }, 0);
+}
+function moved(id, m) {
+  return state.tx.filter(t => monthOf(t.date) === m && t.categoryId === id).reduce((s, t) => s + Math.abs(t.amount) + extraFee(t), 0);
 }
 
 function esc(s) {
@@ -183,10 +197,11 @@ function matchRule(text) {
 
 function decorate(t) {
   const rule = matchRule((t.payee || "") + " " + (t.memo || "") + " " + (t.type || ""));
-  const categoryId = t.categoryId || (rule ? rule.categoryId : (t.amount > 0 ? "inc-other" : "home"));
+  const categoryId = t.categoryId || (rule ? rule.categoryId : (t.amount > 0 ? "inc-misc" : "home"));
   let excluded = t.excluded;
   if (excluded == null) {
-    if (rule) excluded = !!rule.exclude;
+    if (t.internal) excluded = true;
+    else if (rule) excluded = !!rule.exclude;
     else excluded = isInternalCat(categoryId) || isInternal({ ...t, categoryId });
   }
   return {
@@ -196,6 +211,7 @@ function decorate(t) {
     memo: t.memo || "",
     amount: Number(t.amount) || 0,
     fee: Number(t.fee) || 0,
+    feeIncluded: !!t.feeIncluded,
     source: t.source || "Import",
     account: t.account || "Cash App",
     type: t.type || "",
@@ -232,7 +248,8 @@ function renderHero() {
   const a = document.getElementById("assignNum");
   a.textContent = money(toAssign);
   a.className = "num " + (Math.abs(toAssign) < 0.005 ? "pos" : toAssign > 0 ? "zero" : "neg");
-  document.getElementById("assignLabel").textContent = Math.abs(toAssign) < 0.005 ? "Assigned to zero" : toAssign > 0 ? "Left to assign" : "Over-assigned";
+  const planned = plannedIncome(m) > 0 || plannedOut(m) > 0;
+  document.getElementById("assignLabel").textContent = !planned ? "Left to assign" : Math.abs(toAssign) < 0.005 ? "Assigned to zero" : toAssign > 0 ? "Left to assign" : "Over-assigned";
   const over = overspentTotal(m);
   const o = document.getElementById("overNum");
   o.textContent = money(-over);
@@ -261,7 +278,7 @@ function render() {
 
 function planView(m) {
   const groups = groupsOf();
-  const overIds = new Set(state.cats.filter(c => kindOf(c) === "expense" && spent(c.id, m) - Number(c.plan[m] || 0) > 0.004).map(c => c.id));
+  const overIds = new Set(state.cats.filter(c => kindOf(c) === "expense" && Number(c.plan[m] || 0) > 0 && spent(c.id, m) - Number(c.plan[m] || 0) > 0.004).map(c => c.id));
   const chips = `<div class="chips">
     <button type="button" data-planfilter="all" class="${planFilter === "all" ? "on" : ""}">All</button>
     <button type="button" data-planfilter="over" class="${planFilter === "over" ? "on" : ""}">Overspent</button>
@@ -296,14 +313,19 @@ function catRow(c, m) {
   const plan = Number(c.plan[m] || 0);
   const income = kindOf(c) === "income";
   const internal = kindOf(c) === "internal";
-  const used = income ? received(c.id, m) : spent(c.id, m);
+  const used = income ? received(c.id, m) : internal ? moved(c.id, m) : spent(c.id, m);
   const remain = plan - used;
-  const pct = plan > 0 ? Math.min(100, Math.round(used / plan * 100)) : (used > 0 ? 100 : 0);
-  const hot = !income && !internal && used > plan && (plan > 0 || used > 0);
+  const pct = plan > 0 ? Math.min(100, Math.round(used / plan * 100)) : 0;
+  const hot = !income && !internal && plan > 0 && used > plan;
   let fact;
   if (internal) fact = "Ignored · " + money(used) + " moved";
   else if (income) fact = "Expected " + money(plan) + " · received " + money(used);
+  else if (plan <= 0) fact = "Spent " + money(used) + (used > 0 ? " · no plan yet" : "");
   else fact = "Spent " + money(used) + " · " + (remain < -0.004 ? "over " + money(-remain) : "left " + money(remain));
+  if (!income && !internal) {
+    const back = received(c.id, m);
+    if (back > 0) fact += " · back " + money(back);
+  }
   return `<div class="cat">
     <div class="cat-row">
       <div class="cat-main">
@@ -366,6 +388,7 @@ function importView() {
       <b>Cash App statement</b>
       <div class="mini">PDF or CSV. Files stay on this device.</div>
       <input id="file" type="file" accept=".pdf,.csv,application/pdf,text/csv" multiple style="margin-top:10px">
+      <p class="note" id="importStatus"></p>
     </div>
     <div class="sheet">
       <b>Savings check</b>
@@ -736,12 +759,14 @@ function normalizeImported(result, filename) {
     memo: item.memo || item.notes || "",
     amount: Number(item.amount) || 0,
     fee: Number(item.fee) || 0,
+    feeIncluded: !!item.feeIncluded,
     type: item.type || "",
     source: item.source || filename,
     account: item.account || (/saving/i.test(filename) ? "Cash App Savings" : "Cash App"),
     savings: item.savings != null ? !!item.savings : /saving/i.test(filename),
     categoryId: item.categoryId,
-    excluded: item.excluded
+    excluded: item.excluded,
+    internal: !!item.internal
   })).filter(item => item.date && isFinite(item.amount));
 }
 
@@ -798,6 +823,7 @@ async function handleFiles(files) {
   const api = await getImportApi();
   let added = 0, skipped = 0;
   const notes = [];
+  const addedMonths = [];
   for (const file of files) {
     if (/\.json$/i.test(file.name)) {
       alert("JSON backups use Restore backup below, not the statement picker.");
@@ -806,7 +832,7 @@ async function handleFiles(files) {
     let items = [];
     try {
       if (/\.pdf$/i.test(file.name)) {
-        if (api && api.parseCashAppPdf) items = normalizeImported(await api.parseCashAppPdf(file, file.name), file.name);
+        if (api && api.parseCashAppPdf) items = normalizeImported(await api.parseCashAppPdf(await file.arrayBuffer(), file.name), file.name);
         else {
           notes.push(file.name + ": PDF import needs import.js. Use a Cash App CSV until that module is in place.");
           continue;
@@ -829,16 +855,17 @@ async function handleFiles(files) {
       }
       state.tx.push(decorate(item));
       added++;
+      if (item.date) addedMonths.push(monthOf(item.date));
     }
   }
   matchSavings();
   save();
-  alert("Added " + added + ". Skipped " + skipped + " duplicates." + (notes.length ? "\n" + notes.join("\n") : ""));
-  if (added && state.tx.length) {
-    const last = state.tx[state.tx.length - 1];
-    if (last.date) state.month = monthOf(last.date);
-  }
+  if (addedMonths.length) state.month = addedMonths[addedMonths.length - 1];
+  tab = "import";
   render();
+  const status = document.getElementById("importStatus");
+  const message = "Added " + added + ". Skipped " + skipped + " duplicates." + (notes.length ? " " + notes.join(" ") : "");
+  if (status) status.textContent = message;
 }
 
 function exportBackup() {
